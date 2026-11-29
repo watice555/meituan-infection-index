@@ -16,8 +16,8 @@
     />
     <meta property="og:type" content="website" />
     <title>美团指数存档</title>
-    <link rel="stylesheet" href="./styles.css?v=20261013-2" />
-    <script src="./app.js?v=20261013-2" defer></script>
+    <link rel="stylesheet" href="./styles.css?v=20261129-1" />
+    <script src="./app.js?v=20261129-1" defer></script>
   </head>
   <body>
     <main class="page-shell">
@@ -65,7 +65,10 @@
 
       <section id="dashboard" class="dashboard" hidden>
         <article class="chart-card">
-          <h2>趋势图</h2>
+          <div class="chart-heading">
+            <h2>趋势图</h2>
+            <button id="download-chart" class="download-button" type="button">下载趋势图</button>
+          </div>
           <div class="chart-wrap">
             <canvas id="trend-chart" role="img" aria-label="指数趋势折线图"></canvas>
             <div id="chart-tooltip" class="chart-tooltip" hidden></div>

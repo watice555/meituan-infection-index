@@ -27,6 +27,7 @@ const elements = {
   tooltip: document.querySelector("#chart-tooltip"),
   coverage: document.querySelector("#coverage-summary"),
   chartNote: document.querySelector("#chart-note"),
+  downloadChart: document.querySelector("#download-chart"),
   table: document.querySelector("#data-table"),
   tableContext: document.querySelector("#table-context"),
   download: document.querySelector("#download-csv"),
@@ -45,6 +46,8 @@ const formatAxisDate = new Intl.DateTimeFormat("zh-CN", {
   day: "numeric",
 });
 const dayMilliseconds = 24 * 60 * 60 * 1000;
+const chartFont = '"SF Pro Display", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+const publishedSiteUrl = "https://watice555.github.io/meituan-infection-index/";
 
 function parseDate(date) {
   const [year, month, day] = date.split("-").map(Number);
@@ -286,7 +289,8 @@ function drawSegment(context, segment, geometry, gradient) {
   }
 }
 
-function drawChart(points, highlightedIndex = null) {
+function drawChart(points, highlightedIndex) {
+  if (elements.dashboard.hidden) return;
   const canvas = elements.canvas;
   const context = canvas.getContext("2d");
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -294,10 +298,12 @@ function drawChart(points, highlightedIndex = null) {
   canvas.width = Math.round(geometry.width * ratio);
   canvas.height = Math.round(geometry.height * ratio);
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  context.clearRect(0, 0, geometry.width, geometry.height);
   state.chartPoints = geometry.mapped;
+  paintChart(context, geometry, highlightedIndex);
+}
 
-  context.font = '12px "SF Pro Display", "PingFang SC", sans-serif';
+function paintChart(context, geometry, highlightedIndex = null) {
+  context.font = `12px ${chartFont}`;
   context.fillStyle = "#7a8380";
   context.strokeStyle = "#e4e8e5";
   context.lineWidth = 1;
@@ -316,7 +322,8 @@ function drawChart(points, highlightedIndex = null) {
     const label = geometry.compact && value >= 10000
       ? `${formatValue.format(value / 10000)}万`
       : formatValue.format(value);
-    context.fillText(label, geometry.padding.left - 8, y);
+    const labelWidth = geometry.padding.left - 8;
+    context.fillText(label, labelWidth, y, labelWidth);
   }
 
   context.textAlign = "center";
@@ -424,8 +431,62 @@ function render() {
     ? "缺失日期保留为空，折线不会跨过数据缺口。当前数值跨度较大，纵轴自动使用对数比例。"
     : "缺失日期保留为空，折线不会跨过数据缺口。";
   renderTable(points);
-  requestAnimationFrame(() => drawChart(points));
+  requestAnimationFrame(() => drawChart(state.points));
   syncUrl();
+}
+
+function downloadFile(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadChart() {
+  if (elements.dashboard.hidden) return;
+  const geometry = chartGeometry(state.points);
+  const [start, end] = visibleBounds(selectedSeries(), state.points);
+  const filename = `${state.city}-${state.disease}-${start}_至_${end}.png`;
+  const padding = 22;
+  const chartTop = 108;
+  const footerTop = chartTop + geometry.height + 8;
+  const width = Math.max(400, Math.ceil(geometry.width) + padding * 2);
+  const height = Math.ceil(footerTop + 44);
+  const scale = 2;
+  const image = document.createElement("canvas");
+  image.width = width * scale;
+  image.height = height * scale;
+  const context = image.getContext("2d");
+  context.scale(scale, scale);
+
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+  context.textBaseline = "top";
+  context.fillStyle = "#18201f";
+  context.font = `700 23px ${chartFont}`;
+  context.fillText("美团指数走势图", padding, 20);
+  context.font = `700 17px ${chartFont}`;
+  context.fillText(`${state.city} · ${state.disease}`, padding, 55);
+  context.fillStyle = "#68716f";
+  context.font = `14px ${chartFont}`;
+  const scaleLabel = geometry.useLogScale ? " · 纵轴采用对数比例" : "";
+  context.fillText(`${start} 至 ${end}${scaleLabel}`, padding, 82);
+
+  context.save();
+  context.translate((width - geometry.width) / 2, chartTop);
+  paintChart(context, geometry);
+  context.restore();
+
+  context.fillStyle = "#dde3df";
+  context.fillRect(padding, footerTop, width - padding * 2, 1);
+  context.fillStyle = "#0b7f78";
+  context.font = `12px ${chartFont}`;
+  context.fillText(`网站：${publishedSiteUrl}`, padding, footerTop + 14, width - padding * 2);
+  image.toBlob((blob) => {
+    if (blob) downloadFile(blob, filename);
+  }, "image/png");
 }
 
 function downloadCsv() {
@@ -434,15 +495,13 @@ function downloadCsv() {
     ...state.points.map((point) => [point[0], state.city, state.disease, point[1], pointSource(point)]),
   ];
   const csv = `\ufeff${rows.map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\r\n")}\r\n`;
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
   const rangeLabel = state.range === "custom"
     ? `${state.startDate}_至_${state.endDate}`
     : state.range;
-  anchor.download = `${state.city}-${state.disease}-${rangeLabel}.csv`;
-  anchor.click();
-  URL.revokeObjectURL(url);
+  downloadFile(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    `${state.city}-${state.disease}-${rangeLabel}.csv`,
+  );
 }
 
 function bindEvents() {
@@ -506,6 +565,7 @@ function bindEvents() {
     updateRangeButtons();
     render();
   });
+  elements.downloadChart.addEventListener("click", downloadChart);
   elements.download.addEventListener("click", downloadCsv);
   elements.canvas.addEventListener("mousemove", showTooltip);
   elements.canvas.addEventListener("touchstart", showTooltip, { passive: true });
@@ -515,7 +575,7 @@ function bindEvents() {
   });
   window.addEventListener("resize", () => {
     elements.tooltip.hidden = true;
-    if (state.points.length) drawChart(state.points);
+    drawChart(state.points);
   });
 }
 
